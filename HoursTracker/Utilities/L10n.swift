@@ -104,6 +104,9 @@ enum L10n {
     static var summaryRegular: String { t("summary.regular") }
     static var summaryOT125: String { t("summary.ot125") }
     static var summaryOT150: String { t("summary.ot150") }
+    /// Clarifies that OT125/OT150 hours are paid at those higher multipliers,
+    /// not just counted — addresses user confusion seen in support reports.
+    static var summaryOvertimeMultiplierNote: String { t("summary.overtimeMultiplierNote") }
     static var summaryTodaysPay: String { t("summary.todaysPay") }
     static var summaryDone: String { t("summary.done") }
     static var summaryDeleteThisShift: String { t("summary.deleteThisShift") }
@@ -251,6 +254,8 @@ enum L10n {
     static func homeStatsGoal(_ target: CustomStringConvertible) -> String {
         String(format: t("home.stats.goal %@"), "\(target)")
     }
+    static var homeStatsGoalInfoLabel: String { t("home.stats.goalInfoLabel") }
+    static var homeStatsGoalInfoBody: String { t("home.stats.goalInfoBody") }
     static var homeStatsMoveEarlier: String { t("home.stats.moveEarlier") }
     static var homeStatsMoveLater: String { t("home.stats.moveLater") }
     static var homeThemeTip: String { t("home.theme.tip") }
@@ -772,6 +777,7 @@ enum L10n {
     static var supportChatAttachPhoto: String { t("supportChat.attachPhoto") }
     static var supportChatAttachmentLocalOnly: String { t("supportChat.attachmentLocalOnly") }
     static var supportChatAutoReplyTag: String { t("supportChat.autoReplyTag") }
+    static var supportChatCopy: String { t("supportChat.copy") }
     static var supportChatErrorLimit: String { t("supportChat.error.limit") }
     static var supportChatErrorGeneric: String { t("supportChat.error.generic") }
     static var supportChatErrorNetwork: String { t("supportChat.error.network") }
@@ -856,6 +862,9 @@ enum L10n {
     static var settingsAbout: String { t("settings.about") }
     static var settingsVersion: String { t("settings.version") }
     static var settingsSupport: String { t("settings.support") }
+    static var settingsInboxEntry: String { t("settings.inboxEntry") }
+    static var inboxTitle: String { t("inbox.title") }
+    static var inboxEmpty: String { t("inbox.empty") }
     static var settingsRateApp: String { t("settings.rateApp") }
     static var accountDelete: String { t("account.delete") }
     static var accountDeleteConfirmTitle: String { t("account.delete.confirmTitle") }

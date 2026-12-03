@@ -1,20 +1,18 @@
 import SwiftUI
+import UIKit
 
 /// Settings → Admin (visible only to accounts the server lists in `public.admins`).
 /// Aggregate stats, and composing/sending announcements in he / ar / en.
-// TODO: backend — `AdminAPIClient.stats()` doesn't report an unread support
-// count yet. Shared by the Admin row in Settings and the Support Inbox row
-// here, so the badge UI (and where it should eventually read from) is in
-// place ahead of that endpoint, and both places agree on the number.
-enum AdminMockBadges {
-    static let unreadSupport = 3
-}
-
 struct AdminDashboardView: View {
     @State private var stats: AdminStats?
     @State private var loadingStats = false
     @State private var errorMessage: String?
     @State private var userLookupQuery = ""
+    @ObservedObject private var supportModel = AdminSupportModel.shared
+    // Polling timer removed for now while we track down a reported main-thread
+    // hang on the Admin account (v1.13 will re-add it once confirmed safe). The
+    // badge still refreshes on open (`.task` below) and on foreground
+    // (`willEnterForegroundNotification`) — just not on a 60s loop anymore.
 
     var body: some View {
         List {
@@ -48,7 +46,8 @@ struct AdminDashboardView: View {
                 } label: {
                     Label(L10n.adminSupportTitle, systemImage: "bubble.left.and.bubble.right")
                 }
-                .badge(AdminMockBadges.unreadSupport)
+                .badge(supportModel.unreadCount)
+                .tint(.red)
                 NavigationLink {
                     AdminAutoRepliesView()
                 } label: {
@@ -59,7 +58,15 @@ struct AdminDashboardView: View {
         .navigationTitle(L10n.adminTitle)
         .searchable(text: $userLookupQuery, prompt: Text(L10n.adminUserLookupPrompt))
         .refreshable { await loadStats() }
-        .task { await loadStats() }
+        .task {
+            await loadStats()
+            // Opened: the badge should reflect reality right away, not whatever
+            // it last happened to be.
+            await supportModel.loadUnreadCount()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            Task { await supportModel.loadUnreadCount() }
+        }
         .adminErrorAlert($errorMessage)
     }
 
@@ -114,7 +121,7 @@ struct AdminDashboardView: View {
                 statRow(L10n.adminStatWatch, stats.withWatch)
                 statRow(L10n.adminStatWidget, stats.withWidget)
                 breakdownRow(L10n.adminStatLanguages, stats.byLanguage)
-                breakdownRow(L10n.adminStatVersions, stats.byVersion)
+                versionBreakdownRow(L10n.adminStatVersions, stats.byVersion)
             } else if loadingStats {
                 ProgressView()
             }
@@ -140,6 +147,39 @@ struct AdminDashboardView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Like `breakdownRow`, but orders by version number (ascending) instead of
+    /// by count — "1.7, 1.8, 1.10, 1.11", not the lexicographic "1.10, 1.11, 1.8, 1.7"
+    /// you get from comparing version strings character-by-character.
+    private func versionBreakdownRow(_ title: String, _ values: [String: Int]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+            Text(verbatim: values.sorted { Self.compareVersions($0, $1) }
+                .map { "\($0.key): \($0.value)" }
+                .joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Ascending comparator for dotted version strings ("1.7" < "1.8" < "1.10"),
+    /// comparing each dot-separated component numerically rather than as text.
+    /// Falls back to a plain string comparison for anything non-numeric (e.g. "?").
+    private static func compareVersions(_ lhs: (key: String, value: Int), _ rhs: (key: String, value: Int)) -> Bool {
+        let lhsParts = lhs.key.split(separator: ".").map { Int($0) }
+        let rhsParts = rhs.key.split(separator: ".").map { Int($0) }
+        guard !lhsParts.contains(nil), !rhsParts.contains(nil) else {
+            return lhs.key < rhs.key
+        }
+        let lhsNums = lhsParts.map { $0! }
+        let rhsNums = rhsParts.map { $0! }
+        for i in 0..<max(lhsNums.count, rhsNums.count) {
+            let l = i < lhsNums.count ? lhsNums[i] : 0
+            let r = i < rhsNums.count ? rhsNums[i] : 0
+            if l != r { return l < r }
+        }
+        return false
     }
 
     private func loadStats() async {
