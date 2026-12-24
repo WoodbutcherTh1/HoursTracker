@@ -195,6 +195,8 @@ private struct OneTimeCodeField: View {
     /// Bump to shake (after a rejected code).
     var shakeTrigger: Int = 0
     var autoFocus: Bool = true
+    /// Turns every box success-green once the code has been accepted.
+    var isVerified: Bool = false
 
     @FocusState private var isFocused: Bool
     @ObservedObject private var theme = HomeAccentTheme.shared
@@ -218,6 +220,13 @@ private struct OneTimeCodeField: View {
             HStack(spacing: 6) {
                 ForEach(0..<length, id: \.self) { index in
                     box(at: index)
+                    // 4-4 grouping: eight digits in one unbroken row are hard
+                    // to read back against the email.
+                    if length % 2 == 0, index == length / 2 - 1 {
+                        Capsule()
+                            .fill(Color.white.opacity(0.25))
+                            .frame(width: 8, height: 2)
+                    }
                 }
             }
             .contentShape(Rectangle())
@@ -239,45 +248,53 @@ private struct OneTimeCodeField: View {
         let isCurrent = isFocused && index == min(characters.count, length - 1)
             && (characters.count < length || index == length - 1)
         let isFilled = !digit.isEmpty
+        let verified = isVerified && isFilled
         return ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(red: 0.11, green: 0.11, blue: 0.12))
+                .fill(verified ? DS.Palette.success.opacity(0.14) : Color(red: 0.11, green: 0.11, blue: 0.12))
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(
-                    isCurrent ? theme.accent : (isFilled ? theme.accent.opacity(0.45) : Color.white.opacity(0.1)),
-                    lineWidth: isCurrent ? 1.6 : 1
+                    verified
+                        ? DS.Palette.success
+                        : (isCurrent ? theme.accent : (isFilled ? theme.accent.opacity(0.45) : Color.white.opacity(0.1))),
+                    lineWidth: isCurrent && !verified ? 1.6 : 1
                 )
             if isFilled {
+                // Fade only. The old scale(0.5) + bouncy spring made each digit
+                // pop and rebound, which read as the row wobbling while typing.
                 Text(verbatim: digit)
                     .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
-                    .transition(.scale(scale: 0.5).combined(with: .opacity))
+                    .transition(.opacity)
             } else if isCurrent {
                 BlinkingCaret(color: theme.accent)
             }
         }
         .frame(maxWidth: 44)
         .frame(height: 52)
-        .shadow(color: isCurrent ? theme.accent.opacity(0.25) : .clear, radius: 8)
-        .animation(.spring(response: 0.28, dampingFraction: 0.7), value: digit)
+        // Same shape and size in every state: only colour and opacity change,
+        // so nothing in the row ever moves.
+        .shadow(color: isCurrent && !verified ? theme.accent.opacity(0.25) : .clear, radius: 8)
+        .animation(.easeOut(duration: 0.12), value: digit)
         .animation(.easeOut(duration: 0.15), value: isCurrent)
+        .animation(.easeOut(duration: 0.25), value: isVerified)
     }
 }
 
+/// A hard-cut blink, like a real text caret. It is driven by the clock instead
+/// of a `repeatForever` animation: a repeating animation started in `onAppear`
+/// can leak into layout changes that happen while it runs.
 private struct BlinkingCaret: View {
     let color: Color
-    @State private var visible = true
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 1)
-            .fill(color)
-            .frame(width: 2, height: 22)
-            .opacity(visible ? 1 : 0.1)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
-                    visible = false
-                }
-            }
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let on = Int(context.date.timeIntervalSinceReferenceDate / 0.5) % 2 == 0
+            RoundedRectangle(cornerRadius: 1)
+                .fill(color)
+                .frame(width: 2, height: 22)
+                .opacity(on ? 1 : 0.1)
+        }
     }
 }
 
@@ -302,19 +319,19 @@ private struct DelayedSpamHint: View {
     @State private var isShown = false
 
     var body: some View {
-        // A VStack (not a Group) so the view — and its timer task — exists even
-        // while the hint is hidden.
-        VStack(spacing: 0) {
-            if isShown && isWaiting {
-                Label(L10n.accountCheckSpamHint, systemImage: "tray.full")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.easeOut(duration: 0.35), value: isShown && isWaiting)
+        // Always laid out; only the opacity changes. Inserting/removing the
+        // label (the old `.move(edge: .top)` transition) shoved the code boxes
+        // and the button down a line after 8 s, and back up once typing began.
+        // The view also always exists, so its timer task below keeps running.
+        let visible = isShown && isWaiting
+        Label(L10n.accountCheckSpamHint, systemImage: "tray.full")
+            .font(.caption)
+            .foregroundStyle(.white.opacity(0.55))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 28)
+            .opacity(visible ? 1 : 0)
+            .accessibilityHidden(!visible)
+            .animation(.easeOut(duration: 0.35), value: visible)
         .task(id: restartToken) {
             isShown = false
             try? await Task.sleep(for: Self.delay)
@@ -909,13 +926,23 @@ private struct VerifyCodeView: View {
                 .padding(.top, 12)
 
                 VStack(spacing: 8) {
-                    OneTimeCodeField(code: $code, shakeTrigger: rejectedCount)
+                    OneTimeCodeField(code: $code, shakeTrigger: rejectedCount, isVerified: isVerified)
 
-                    if let errorMessage {
-                        Text(errorMessage).font(.caption).foregroundStyle(.red)
-                    } else if let resendMessage {
-                        Text(resendMessage).font(.caption).foregroundStyle(.green)
+                    // Fixed-height status slot. Previously the message was
+                    // inserted/removed here, so a rejected code (or a resend)
+                    // pushed the Verify button down and then back up.
+                    Group {
+                        if let errorMessage {
+                            Text(errorMessage).foregroundStyle(.red)
+                        } else if let resendMessage {
+                            Text(resendMessage).foregroundStyle(.green)
+                        } else {
+                            Text(verbatim: " ")
+                        }
                     }
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .top)
                 }
                 .padding(.horizontal, 20)
 
@@ -951,6 +978,14 @@ private struct VerifyCodeView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        // Content fits on screen, so don't let the sheet rubber-band up and down.
+        .scrollBounceBehavior(.basedOnSize)
+        // No button press needed: the eighth digit submits the code.
+        .onChange(of: code) { _, newValue in
+            if newValue.count == 8, !isVerifying, !isVerified { verify() }
+        }
+        .sensoryFeedback(.success, trigger: isVerified)
+        .sensoryFeedback(.error, trigger: rejectedCount)
     }
 
     private func verify() {
@@ -1317,6 +1352,7 @@ private struct ResetPasswordView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func submit() {
