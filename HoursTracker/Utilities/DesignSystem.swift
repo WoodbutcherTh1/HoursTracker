@@ -7,13 +7,25 @@ import SwiftUI
 /// shadows. One static glow per screen, behind the hero element only.
 /// Contrast ratios in the comments are WCAG, against `bg.card` (#16191D).
 enum DS {
+    // MARK: 2027 design test
+
+    /// One switch for the 2027 look (lifted dark surfaces, softer glow, pill tab
+    /// bar, clock-out confirmation, break card). Read once per launch so every
+    /// screen agrees. Default is ON on this test branch. To compare with the old
+    /// look without touching code, add `-design2027 NO` to the Xcode scheme's
+    /// "Arguments Passed On Launch" (or `defaults write … design2027 -bool NO`).
+    enum Design2027 {
+        static let key = "design2027"
+        static let isOn: Bool = UserDefaults.standard.object(forKey: key) as? Bool ?? true
+    }
+
     // MARK: Colors
 
     enum Palette {
         // Surfaces. `bg.base` is the user's chosen background (AppBackgroundTheme),
         // default #0A0D0F.
-        static let card = Color(hex: "16191D")
-        static let raised = Color(hex: "1E2227")
+        static let card = Color(hex: Design2027.isOn ? "171B20" : "16191D")
+        static let raised = Color(hex: Design2027.isOn ? "20252B" : "1E2227")
         static let hairline = Color.white.opacity(0.08)
 
         // Text

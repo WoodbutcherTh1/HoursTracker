@@ -21,7 +21,7 @@ final class AppBackgroundTheme: ObservableObject {
 
     private static let storageKey = "appBackgroundColorHex"
     /// Onyx — pure black, the shipped default as of the 2026 theme refresh.
-    static let defaultHex = "000000"
+    static let defaultHex = DS.Design2027.isOn ? "0F1317" : "000000"
 
     @Published var background: Color {
         didSet {
@@ -45,7 +45,8 @@ final class AppBackgroundTheme: ObservableObject {
         ("Charcoal", "121618"),
         ("Graphite", "131313"),
         ("Slate", "0D141C"),
-        ("Onyx", "000000")
+        ("Onyx", "000000"),
+        ("Lifted", "0F1317")
     ]
 
     /// Localized preset name — falls back to the English name for anything unrecognized
@@ -57,6 +58,7 @@ final class AppBackgroundTheme: ObservableObject {
         case "Graphite": return L10n.homeBackgroundGraphite
         case "Slate": return L10n.homeBackgroundSlate
         case "Onyx": return L10n.homeBackgroundOnyx
+        case "Lifted": return "Lifted"
         default: return name
         }
     }

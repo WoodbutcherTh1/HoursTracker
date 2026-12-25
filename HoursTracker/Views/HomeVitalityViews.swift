@@ -8,7 +8,9 @@ import SwiftUI
 enum HomeNeon {
     static let accent = Color(red: 0.15, green: 0.95, blue: 0.45)
     static let accentDeep = Color(red: 0.05, green: 0.55, blue: 0.28)
-    static let card = Color(red: 0.09, green: 0.10, blue: 0.12)
+    static let card = DS.Design2027.isOn
+        ? Color(red: 0.090, green: 0.106, blue: 0.125)   // #171B20
+        : Color(red: 0.09, green: 0.10, blue: 0.12)
     /// The clocked-in state colour — same value as `DS.Palette.clockedIn`.
     static let coral = DS.Palette.clockedIn
     static let coralDeep = Color(red: 0.72, green: 0.12, blue: 0.22)
@@ -195,7 +197,7 @@ struct HomeAnimatedDoorButton: View {
                 Text(title)
                     .font(compact ? .footnote.weight(.bold) : .subheadline.weight(.bold))
                     .foregroundStyle(doorColor)
-                    .shadow(color: doorColor.opacity(0.35), radius: 5)
+                    .shadow(color: doorColor.opacity(DS.Design2027.isOn ? 0.2 : 0.35), radius: 5)
             }
         }
         .buttonStyle(ScalePressButtonStyle())
@@ -229,7 +231,7 @@ struct HomeAnimatedDoorButton: View {
             // breathing's 30fps redraw composites a single bitmap instead of several
             // overlapping translucent shapes.
             .drawingGroup()
-            .shadow(color: glowColor.opacity(0.3), radius: 10, y: 4)
+            .shadow(color: glowColor.opacity(DS.Design2027.isOn ? 0.16 : 0.3), radius: DS.Design2027.isOn ? 7 : 10, y: 4)
             .scaleEffect(scale)
     }
 
