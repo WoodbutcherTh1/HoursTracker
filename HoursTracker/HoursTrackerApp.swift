@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct HoursTrackerApp: App {
@@ -194,6 +195,7 @@ struct MainTabView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showAnnouncementDetails = false
     @State private var pendingSupportChatPrefill: String?
+    @State private var keyboardVisible = false
 
     /// A scan that completes while the assistant is already open stays queued rather
     /// than yanking the assistant away mid-conversation: the existing "ready for review"
@@ -239,6 +241,7 @@ struct MainTabView: View {
                         .accessibilityIdentifier("tab.home")
                 }
                 .tag(AppTab.home)
+                .toolbar(nativeTabBarVisibility, for: .tabBar)
                 .alert(
                     L10n.errorTitle,
                     isPresented: Binding(
@@ -259,6 +262,7 @@ struct MainTabView: View {
                         .accessibilityIdentifier("tab.history")
                 }
                 .tag(AppTab.history)
+                .toolbar(nativeTabBarVisibility, for: .tabBar)
 
             PayslipsTabView(viewModel: viewModel)
                 .tabItem {
@@ -266,6 +270,7 @@ struct MainTabView: View {
                         .accessibilityIdentifier("tab.payslips")
                 }
                 .tag(AppTab.payslips)
+                .toolbar(nativeTabBarVisibility, for: .tabBar)
 
             // Export deliberately keeps its state across tab switches now — format,
             // date range, and language are meaningful choices the user made, not UI
@@ -278,6 +283,7 @@ struct MainTabView: View {
                         .accessibilityIdentifier("tab.export")
                 }
                 .tag(AppTab.export)
+                .toolbar(nativeTabBarVisibility, for: .tabBar)
 
             SettingsView(viewModel: viewModel)
                 .tabItem {
@@ -285,8 +291,23 @@ struct MainTabView: View {
                         .accessibilityIdentifier("tab.settings")
                 }
                 .tag(AppTab.settings)
+                .toolbar(nativeTabBarVisibility, for: .tabBar)
         }
         .tint(homeTheme.accent)
+        // 2027: the real TabView stays (content, state, deep links) but its bar is
+        // hidden and replaced by the expanding-pill bar. Hidden while the keyboard
+        // is up, like the native bar, so it never rides on top of the keyboard.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if DS.Design2027.isOn && !keyboardVisible {
+                ExpandPillTabBar(items: pillTabItems, selection: tabSelection, accent: homeTheme.accent)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardVisible = false
+        }
         // Leaving Settings with unsaved changes: save, discard, or stay.
         .alert(
             L10n.settingsUnsavedTitle,
@@ -318,7 +339,7 @@ struct MainTabView: View {
                 SuccessToastBanner(message: message)
                     .swipeDownToDismiss { viewModel.dismissSuccessToast() }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .padding(.bottom, 56)
+                    .padding(.bottom, DS.Design2027.isOn ? 84 : 56)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: viewModel.successToast)
@@ -328,7 +349,7 @@ struct MainTabView: View {
                 UndoDeleteBanner(count: viewModel.undoableDeletionCount) { viewModel.undoLastDeletion() }
                     .swipeDownToDismiss { viewModel.dismissUndoBanner() }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .padding(.bottom, 56)
+                    .padding(.bottom, DS.Design2027.isOn ? 84 : 56)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: viewModel.undoableDeletion?.id)
@@ -510,6 +531,21 @@ struct MainTabView: View {
     private var canShowUpdatePrompt: Bool {
         hasSeenOnboarding && legal.isAccepted && !whatsNew.showPopup && announcements.current == nil
             && !supportInbox.promptVisible
+    }
+
+    /// Native bar is only shown with the 2027 design off.
+    private var nativeTabBarVisibility: Visibility {
+        DS.Design2027.isOn ? .hidden : .automatic
+    }
+
+    private var pillTabItems: [ExpandPillTabItem<AppTab>] {
+        [
+            ExpandPillTabItem(tab: .home, title: L10n.tabHome, systemImage: "clock.fill", identifier: "tab.home"),
+            ExpandPillTabItem(tab: .history, title: L10n.tabHistory, systemImage: "list.bullet.rectangle", identifier: "tab.history"),
+            ExpandPillTabItem(tab: .payslips, title: L10n.tabPayslips, systemImage: "doc.text.viewfinder", identifier: "tab.payslips"),
+            ExpandPillTabItem(tab: .export, title: L10n.tabExport, systemImage: "square.and.arrow.up", identifier: "tab.export"),
+            ExpandPillTabItem(tab: .settings, title: L10n.tabSettings, systemImage: "gearshape.fill", identifier: "tab.settings")
+        ]
     }
 
     /// Tab taps go through here so leaving Settings with unsaved changes asks first.
