@@ -1148,6 +1148,47 @@ struct GrossNetBadge: View {
     }
 }
 
+/// 2027: a small glass hourglass for the break card. The sand drains from the
+/// top chamber to the bottom one as the break approaches its target, so the card
+/// can be read at a glance without parsing the countdown. Decorative only — the
+/// countdown text next to it stays the source of truth (this is hidden from
+/// VoiceOver).
+struct BreakHourglass: View {
+    /// 0 = break just started, 1 = target reached (stays 1 once over).
+    let progress: Double
+    let tint: Color
+
+    private let width: CGFloat = 26
+    private let chamberHeight: CGFloat = 20
+    private let waist: CGFloat = 3
+
+    var body: some View {
+        let p = min(max(progress, 0), 1)
+        VStack(spacing: waist) {
+            chamber(sand: 1 - p)
+            chamber(sand: p)
+        }
+        .frame(width: width, height: chamberHeight * 2 + waist)
+        // One tick per second from the card's TimelineView; keep the drain smooth.
+        .animation(.linear(duration: 1), value: p)
+        .accessibilityHidden(true)
+    }
+
+    private func chamber(sand: Double) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        return ZStack(alignment: .bottom) {
+            shape.fill(Color.white.opacity(0.08))
+            shape
+                .fill(tint)
+                .frame(height: chamberHeight * sand)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .frame(width: width, height: chamberHeight)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+    }
+}
+
 struct HomeBreakControl: View {
     let session: WorkSession
     let targetMinutes: Int
@@ -1205,19 +1246,27 @@ struct HomeBreakControl: View {
                         .foregroundStyle(.white.opacity(0.55))
                 }
 
-                Text(isOver
-                     ? L10n.homeBreakOver(Self.clock(-remaining))
-                     : L10n.homeBreakRemaining(Self.clock(remaining)))
-                    .font(.system(size: compact ? 22 : 26, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(isOver ? HomeNeon.coral : .white)
-                    .contentTransition(.numericText())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                HStack(spacing: 12) {
+                    if DS.Design2027.isOn {
+                        BreakHourglass(progress: progress, tint: isOver ? HomeNeon.coral : DS.Palette.onBreak)
+                    }
+                    Text(isOver
+                         ? L10n.homeBreakOver(Self.clock(-remaining))
+                         : L10n.homeBreakRemaining(Self.clock(remaining)))
+                        .font(.system(size: compact ? 22 : 26, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(isOver ? HomeNeon.coral : .white)
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
 
-                ProgressView(value: progress)
-                    .tint(isOver ? HomeNeon.coral : accent)
-                    .accessibilityHidden(true)
+                // The hourglass already shows progress in the 2027 look.
+                if !DS.Design2027.isOn {
+                    ProgressView(value: progress)
+                        .tint(isOver ? HomeNeon.coral : accent)
+                        .accessibilityHidden(true)
+                }
 
                 Text(verbatim: "\(L10n.homeBreakTarget(targetMinutes)) · \(isPaid ? L10n.homeBreakPaid : L10n.homeBreakUnpaid)")
                     .font(.caption2)
@@ -1239,7 +1288,7 @@ struct HomeBreakControl: View {
                     .fill(HomeNeon.card)
                     .overlay(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke((isOver ? HomeNeon.coral : accent).opacity(0.4), lineWidth: 1)
+                            .stroke((isOver ? HomeNeon.coral : (DS.Design2027.isOn ? DS.Palette.onBreak : accent)).opacity(0.4), lineWidth: 1)
                     )
             )
         }
