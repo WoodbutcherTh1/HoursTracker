@@ -16,7 +16,10 @@ enum DS {
     /// "Arguments Passed On Launch" (or `defaults write … design2027 -bool NO`).
     enum Design2027 {
         static let key = "design2027"
-        static let isOn: Bool = UserDefaults.standard.object(forKey: key) as? Bool ?? true
+        /// `bool(forKey:)`, not `as? Bool`: a launch argument arrives as the string
+        /// "NO", which the cast rejects — the flag then stayed ON.
+        static let isOn: Bool = UserDefaults.standard.object(forKey: key) == nil
+            || UserDefaults.standard.bool(forKey: key)
     }
 
     // MARK: Colors
